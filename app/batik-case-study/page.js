@@ -6,6 +6,7 @@ import ImmersiveHero from "@/components/immersive/ImmersiveHero";
 import CodeBlock from "@/components/CodeBlock";
 import BatikVisionLab from "@/components/batik/BatikVisionLab";
 import BatikPrototypes from "@/components/batik/BatikPrototypes";
+import BatikTryOn from "@/components/batik/BatikTryOn";
 import ProgressTracker from "@/components/ProgressTracker";
 import { getTheme } from "@/lib/immersiveThemes";
 import {
@@ -20,7 +21,7 @@ export default function BatikCaseStudyPage() {
   const [open, setOpen] = useState(1); // which task is expanded
 
   const L = {
-    id: { demoTitle: "Lab Visi Batik (Demo Langsung)", demoSub: "Pilih motif & citra, lalu terapkan operasi computer vision NYATA pada piksel citra — konvolusi tepi, grayscale, pemisahan kanal, dan 'yang dilihat MLP' saat diperkecil ke 32×32.", protoTitle: "Prototipe Kelas (Rata-rata Motif)", tasks: "Tahapan Pengerjaan (5 Soal)", weight: "Bobot", datasets: "Dataset Motif Batik", dl: "Unduh", code: "Kode", why: "Penjelasan", expected: "Output yang diharapkan", eval: "Evaluasi & Visualisasi", refs: "Referensi", report: "Yang Dikumpulkan", reportItems: ["Source code Python (.py / .ipynb)", "Dataset citra atau tautan sumber", "Hasil pelatihan model (loss/akurasi)", "Visualisasi: confusion matrix, PCA, t-SNE", "Laporan analisis hasil eksperimen", "Kumpulkan semua dalam satu file ZIP"], reportLead: "Kumpulkan dalam satu file ZIP:", toggle: "Lihat detail" },
+    id: { demoTitle: "Lab Visi Batik (Demo Langsung)", demoSub: "Pilih motif & citra, lalu terapkan operasi computer vision NYATA pada piksel citra — konvolusi tepi, grayscale, pemisahan kanal, dan 'yang dilihat MLP' saat diperkecil ke 32×32.", protoTitle: "Prototipe Kelas (Rata-rata Motif)", tryOnTitle: "Virtual Try-On Baju Adat (Kamera)", tryOnSub: "Pakai baju adat lewat kamera — pose tubuhmu dilacak (MediaPipe) lalu baju mengikuti bahu & badan. Pilih baju bawaan atau unggah PNG bajumu sendiri. Semua diproses lokal di perangkat.", tasks: "Tahapan Pengerjaan (5 Soal)", weight: "Bobot", datasets: "Dataset Motif Batik", dl: "Unduh", code: "Kode", why: "Penjelasan", expected: "Output yang diharapkan", eval: "Evaluasi & Visualisasi", refs: "Referensi", report: "Yang Dikumpulkan", reportItems: ["Source code Python (.py / .ipynb)", "Dataset citra atau tautan sumber", "Hasil pelatihan model (loss/akurasi)", "Visualisasi: confusion matrix, PCA, t-SNE", "Laporan analisis hasil eksperimen", "Kumpulkan semua dalam satu file ZIP"], reportLead: "Kumpulkan dalam satu file ZIP:", toggle: "Lihat detail" },
     en: { demoTitle: "Batik Vision Lab (Live Demo)", demoSub: "Pick a motif & image, then apply REAL computer-vision operations to the image pixels — edge convolution, grayscale, channel split, and 'what the MLP sees' when shrunk to 32×32.", protoTitle: "Class Prototypes (Average Motif)", tasks: "Work Stages (5 Tasks)", weight: "Weight", datasets: "Batik Motif Datasets", dl: "Download", code: "Code", why: "Explanation", expected: "Expected output", eval: "Evaluation & Visualization", refs: "References", report: "Deliverables", reportItems: ["Python source code (.py / .ipynb)", "Image dataset or source link", "Training results (loss/accuracy)", "Visualizations: confusion matrix, PCA, t-SNE", "Experiment analysis report", "Submit everything in one ZIP file"], reportLead: "Submit in a single ZIP file:", toggle: "Show details" },
   }[lang];
 
@@ -54,6 +55,9 @@ export default function BatikCaseStudyPage() {
           <BatikVisionLab />
           <h3 className="mb-3 mt-8 text-lg font-bold text-slate-900">🧬 {L.protoTitle}</h3>
           <BatikPrototypes />
+          <h3 className="mb-3 mt-8 text-lg font-bold text-slate-900">👗 {L.tryOnTitle}</h3>
+          <p className="mb-4 text-sm text-slate-600">{L.tryOnSub}</p>
+          <BatikTryOn />
         </section>
 
         {/* Datasets */}
