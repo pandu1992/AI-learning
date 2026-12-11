@@ -167,27 +167,43 @@ export default function BatikTryOn() {
   const start = useCallback(async () => {
     setErrorMsg("");
     setStatus("loading");
+    // 1) Turn the CAMERA on first so the user immediately sees the live feed —
+    //    even if the (CDN-loaded) pose model is slow or fails.
+    let stream;
     try {
-      await ensureModel();
-    } catch {
-      setStatus("error"); setErrorMsg(L.error); return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user", width: 480, height: 360 }, audio: false,
       });
+    } catch {
+      setStatus("denied");
+      return;
+    }
+    try {
       streamRef.current = stream;
       const video = videoRef.current;
       video.srcObject = stream;
-      await video.play();
+      // some browsers reject play() without a tick; retry once on the loadeddata event
+      try { await video.play(); } catch {
+        await new Promise((r) => { video.onloadeddata = r; setTimeout(r, 800); });
+        try { await video.play(); } catch { /* feed may still show via srcObject */ }
+      }
       const canvas = canvasRef.current;
       canvas.width = video.videoWidth || 480;
       canvas.height = video.videoHeight || 360;
+      // camera is live now
       setStatus("running");
       runningRef.current = true;
-      runLoop();
     } catch {
       setStatus("denied");
+      return;
+    }
+    // 2) Load the pose model in the background. If it fails, the camera keeps
+    //    running (just without the outfit overlay) and we show a soft note.
+    try {
+      await ensureModel();
+      if (runningRef.current) runLoop();
+    } catch {
+      setErrorMsg(L.error); // non-blocking: camera still visible
     }
   }, [ensureModel, runLoop, L.error]);
 
