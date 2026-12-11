@@ -121,9 +121,15 @@ export default function BatikTryOn() {
     const step = () => {
       if (!runningRef.current) return;
       try {
-        const res = poseRef.current.detectForVideo(video, performance.now());
+        // 1) Always paint the live camera frame to the canvas first. This makes
+        //    the feed visible regardless of the <video> element's play() quirks,
+        //    and works even before the pose model has finished loading.
         ctx.clearRect(0, 0, W, H);
-        const poses = res.landmarks || [];
+        if (video.readyState >= 2) ctx.drawImage(video, 0, 0, W, H);
+
+        // 2) Overlay pose-driven garment only once the model is ready.
+        const res = poseRef.current ? poseRef.current.detectForVideo(video, performance.now()) : null;
+        const poses = res?.landmarks || [];
         const found = poses.length > 0;
         setPoseFound(found);
         const g = garmentImgRef.current;
@@ -190,9 +196,11 @@ export default function BatikTryOn() {
       const canvas = canvasRef.current;
       canvas.width = video.videoWidth || 480;
       canvas.height = video.videoHeight || 360;
-      // camera is live now
+      // camera is live now — start the draw loop IMMEDIATELY so the feed shows
+      // even before (or without) the pose model.
       setStatus("running");
       runningRef.current = true;
+      runLoop();
     } catch {
       setStatus("denied");
       return;
@@ -201,7 +209,7 @@ export default function BatikTryOn() {
     //    running (just without the outfit overlay) and we show a soft note.
     try {
       await ensureModel();
-      if (runningRef.current) runLoop();
+      // loop is already running; it will start overlaying once poseRef is set
     } catch {
       setErrorMsg(L.error); // non-blocking: camera still visible
     }
@@ -224,8 +232,9 @@ export default function BatikTryOn() {
       <div className="flex flex-col gap-4 lg:flex-row">
         {/* video + overlay */}
         <div className="relative w-full max-w-lg overflow-hidden rounded-xl border border-slate-300 bg-slate-900" style={{ aspectRatio: "4/3" }}>
-          <video ref={videoRef} playsInline muted className="h-full w-full object-cover" style={{ transform: "scaleX(-1)" }} />
-          <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" style={{ transform: "scaleX(-1)" }} />
+          {/* video is only a frame source now; the canvas paints each frame */}
+          <video ref={videoRef} playsInline muted autoPlay className="hidden" />
+          <canvas ref={canvasRef} className="absolute inset-0 h-full w-full object-cover" style={{ transform: "scaleX(-1)" }} />
           {status !== "running" && (
             <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-300">
               {status === "loading" ? L.loading : status === "denied" ? L.denied : status === "error" ? errorMsg : L.allow}
