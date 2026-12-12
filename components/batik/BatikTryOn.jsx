@@ -125,6 +125,12 @@ export default function BatikTryOn() {
         //    the feed visible regardless of the <video> element's play() quirks,
         //    and works even before the pose model has finished loading.
         ctx.clearRect(0, 0, W, H);
+        // Mirror horizontally INSIDE the canvas (selfie view) so we don't rely on
+        // CSS scaleX(-1). We draw everything inside one mirrored transform, which
+        // keeps the garment upright (CSS mirroring was flipping it upside-down).
+        ctx.save();
+        ctx.translate(W, 0);
+        ctx.scale(-1, 1);
         if (video.readyState >= 2) ctx.drawImage(video, 0, 0, W, H);
 
         // 2) Overlay pose-driven garment only once the model is ready.
@@ -155,8 +161,12 @@ export default function BatikTryOn() {
           // place so the garment's shoulder line (40/240 of its height) sits on the shoulders
           const dy = shoulderCy - drawH * (40 / 240) + yoffRef.current * drawH;
 
-          // rotate with shoulder tilt for a natural follow
-          const angle = Math.atan2(sy2 - sy1, sx2 - sx1);
+          // Shoulder tilt, but CLAMPED to a small range so the garment can
+          // never flip upside-down even if landmark x-order is reversed.
+          let angle = Math.atan2(sy2 - sy1, sx2 - sx1);
+          if (angle > Math.PI / 2) angle -= Math.PI;       // fold ~180° back
+          else if (angle < -Math.PI / 2) angle += Math.PI;
+          angle = Math.max(-0.5, Math.min(0.5, angle));    // cap at ~±28°
           ctx.save();
           ctx.translate(shoulderCx, shoulderCy);
           ctx.rotate(angle);
@@ -164,6 +174,7 @@ export default function BatikTryOn() {
           ctx.drawImage(g, dx, dy, drawW, drawH);
           ctx.restore();
         }
+        ctx.restore(); // close the mirror transform
       } catch { /* frame skipped */ }
       rafRef.current = requestAnimationFrame(step);
     };
@@ -232,9 +243,10 @@ export default function BatikTryOn() {
       <div className="flex flex-col gap-4 lg:flex-row">
         {/* video + overlay */}
         <div className="relative w-full max-w-lg overflow-hidden rounded-xl border border-slate-300 bg-slate-900" style={{ aspectRatio: "4/3" }}>
-          {/* video is only a frame source now; the canvas paints each frame */}
+          {/* video is only a frame source now; the canvas paints each frame.
+              Mirroring is done inside the canvas, so NO CSS transform here. */}
           <video ref={videoRef} playsInline muted autoPlay className="hidden" />
-          <canvas ref={canvasRef} className="absolute inset-0 h-full w-full object-cover" style={{ transform: "scaleX(-1)" }} />
+          <canvas ref={canvasRef} className="absolute inset-0 h-full w-full object-cover" />
           {status !== "running" && (
             <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-300">
               {status === "loading" ? L.loading : status === "denied" ? L.denied : status === "error" ? errorMsg : L.allow}
