@@ -48,11 +48,13 @@ import DbscanDemo from "./demos/DbscanDemo";
 
 import SearchPathDemo from "./demos/SearchPathDemo";
 import OptimizationDemo from "./demos/OptimizationDemo";
+import CspDemo from "./demos/CspDemo";
 
 export const demoComponents = {
   dimensions: DimensionsDemo,
   "search-pathfinding": SearchPathDemo,
   "optimization-local-search": OptimizationDemo,
+  "csp-map-coloring": CspDemo,
   "supervised-knn": KnnDemo,
   "unsupervised-kmeans": KMeansDemo,
   regression: RegressionDemo,
