@@ -42,20 +42,25 @@ export default function CspDemo() {
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState(null); // 'solved' | 'failed' | null
   const [steps, setSteps] = useState(0);
-  const framesRef = useRef([]); // array of color-assignment snapshots to animate
-  const rafRef = useRef(0);
+  const [speed, setSpeed] = useState("normal"); // slow | normal | fast
+  const framesRef = useRef([]); // array of {assign, solved} snapshots to animate
+  const idxRef = useRef(0);
+  const solvedRef = useRef(false);
+  const timerRef = useRef(0);
   const adj = useRef(adjacencyOf()).current;
 
   const L = {
     id: {
-      colors: "Jumlah warna", fc: "Forward checking (propagasi)", run: "▶ Selesaikan (backtracking)", reset: "↺ Reset",
+      colors: "Jumlah warna", fc: "Forward checking (propagasi)", run: "▶ Selesaikan", pause: "⏸ Jeda", step: "⏭ Langkah", reset: "↺ Reset",
+      speed: "Kecepatan", slow: "Lambat", normal: "Sedang", fast: "Cepat",
       solved: "✅ Terpecahkan", failed: "❌ Tidak ada solusi dengan jumlah warna ini", steps: "Langkah backtracking",
       intro: "CSP: beri warna tiap wilayah agar TIDAK ada dua wilayah bertetangga berwarna sama.",
       note: "Variabel = wilayah, Domain = warna, Constraint = wilayah bertetangga harus beda warna. Backtracking mencoba warna satu per satu & mundur saat buntu. Forward checking membuang warna yang melanggar dari tetangga lebih awal → lebih sedikit langkah.",
       tip: "Coba 2 warna → sering gagal (graf butuh ≥3). Nyalakan/matikan forward checking & bandingkan jumlah langkah.",
     },
     en: {
-      colors: "Number of colors", fc: "Forward checking (propagation)", run: "▶ Solve (backtracking)", reset: "↺ Reset",
+      colors: "Number of colors", fc: "Forward checking (propagation)", run: "▶ Solve", pause: "⏸ Pause", step: "⏭ Step", reset: "↺ Reset",
+      speed: "Speed", slow: "Slow", normal: "Normal", fast: "Fast",
       solved: "✅ Solved", failed: "❌ No solution with this many colors", steps: "Backtracking steps",
       intro: "CSP: color each region so that NO two adjacent regions share the same color.",
       note: "Variables = regions, Domain = colors, Constraint = adjacent regions must differ. Backtracking tries colors one by one & backtracks on dead ends. Forward checking prunes conflicting colors from neighbors early → fewer steps.",
@@ -88,10 +93,8 @@ export default function CspDemo() {
 
   useEffect(() => { if (!running) draw(null); }, [draw, running, numColors]);
 
-  const solve = useCallback(() => {
-    if (running) return;
-    setRunning(true);
-    setResult(null);
+  // Build the full solve trajectory (pure): one frame per assign/backtrack.
+  const buildFrames = useCallback(() => {
     const frames = [];
     const assign = new Array(REGIONS.length).fill(null);
     let stepCount = 0;
@@ -125,20 +128,61 @@ export default function CspDemo() {
 
     const solved = bt(0);
     framesRef.current = frames;
+    solvedRef.current = solved;
+    idxRef.current = 0;
     setSteps(stepCount);
+    return { frames, solved };
+  }, [numColors, forwardCheck, adj]);
 
-    // animate frames
-    let i = 0;
-    const tick = () => {
-      draw(framesRef.current[i]);
-      i += 1;
-      if (i < framesRef.current.length) rafRef.current = requestAnimationFrame(tick);
-      else { draw(solved ? framesRef.current[framesRef.current.length - 1] : null); setResult(solved ? "solved" : "failed"); setRunning(false); }
+  // render the frame at idxRef; returns true when playback is finished
+  const renderAt = useCallback(() => {
+    const frames = framesRef.current;
+    const i = idxRef.current;
+    if (i < frames.length) { draw(frames[i]); return false; }
+    // finished
+    draw(solvedRef.current ? frames[frames.length - 1] : null);
+    setResult(solvedRef.current ? "solved" : "failed");
+    return true;
+  }, [draw]);
+
+  const delay = { slow: 450, normal: 180, fast: 60 }[speed];
+
+  const play = useCallback(() => {
+    if (running) return;
+    if (!framesRef.current.length || idxRef.current >= framesRef.current.length) buildFrames();
+    setRunning(true);
+    setResult(null);
+    const advance = () => {
+      const done = renderAt();
+      if (done) { setRunning(false); return; }
+      idxRef.current += 1;
+      timerRef.current = setTimeout(advance, delay);
     };
-    if (frames.length) tick(); else { setResult(solved ? "solved" : "failed"); setRunning(false); }
-  }, [running, numColors, forwardCheck, draw, adj]);
+    advance();
+  }, [running, buildFrames, renderAt, delay]);
 
-  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
+  const pause = useCallback(() => { clearTimeout(timerRef.current); setRunning(false); }, []);
+
+  const stepOnce = useCallback(() => {
+    if (running) return;
+    if (!framesRef.current.length) { buildFrames(); setResult(null); }
+    const done = renderAt();
+    if (!done) idxRef.current += 1;
+  }, [running, buildFrames, renderAt]);
+
+  const resetRun = useCallback(() => {
+    clearTimeout(timerRef.current);
+    setRunning(false);
+    framesRef.current = [];
+    idxRef.current = 0;
+    setResult(null);
+    setSteps(0);
+    draw(null);
+  }, [draw]);
+
+  // rebuild when parameters change
+  useEffect(() => { resetRun(); }, [numColors, forwardCheck, resetRun]);
+  useEffect(() => () => clearTimeout(timerRef.current), []);
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -165,8 +209,21 @@ export default function CspDemo() {
         className="mx-auto block w-full max-w-[500px] rounded-lg border border-slate-200" style={{ aspectRatio: `${W}/${H}` }} />
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button onClick={solve} disabled={running} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">{L.run}</button>
-        <button onClick={() => { draw(null); setResult(null); setSteps(0); }} disabled={running} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">{L.reset}</button>
+        {!running ? (
+          <button onClick={play} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">{L.run}</button>
+        ) : (
+          <button onClick={pause} className="rounded-lg border border-amber-400 px-4 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-50">{L.pause}</button>
+        )}
+        <button onClick={stepOnce} disabled={running} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">{L.step}</button>
+        <button onClick={resetRun} disabled={running} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">{L.reset}</button>
+        <label className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+          {L.speed}:
+          <select value={speed} onChange={(e) => setSpeed(e.target.value)} className="rounded-md border border-slate-300 px-2 py-1 text-sm">
+            <option value="slow">{L.slow}</option>
+            <option value="normal">{L.normal}</option>
+            <option value="fast">{L.fast}</option>
+          </select>
+        </label>
         <span className="ml-auto text-sm font-semibold text-slate-600">{L.steps}: <span className="text-brand-600">{steps}</span></span>
       </div>
 
