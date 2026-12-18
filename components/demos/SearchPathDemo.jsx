@@ -37,12 +37,19 @@ export default function SearchPathDemo() {
   const [algo, setAlgo] = useState("astar");
   const [running, setRunning] = useState(false);
   const [stats, setStats] = useState({ explored: 0, pathLen: 0, found: null });
+  const [speed, setSpeed] = useState("normal"); // slow | normal | fast
+  const timerRef = useRef(0);
+  // precomputed run + playback cursor (for step/auto playback)
+  const planRef = useRef(null); // { exploredOrder, path, found }
+  const idxRef = useRef(0);
+  const exploredSetRef = useRef(new Set());
   const stateRef = useRef(null); // live search state for animation
   const rafRef = useRef(0);
 
   const L = {
     id: {
-      algo: "Algoritma", run: "▶ Jalankan", reset: "↺ Reset dinding", clear: "Kosongkan",
+      algo: "Algoritma", run: "▶ Jalankan", pause: "⏸ Jeda", step: "⏭ Langkah", reset: "↺ Reset dinding", clear: "Kosongkan",
+      speed: "Kecepatan", slow: "Lambat", normal: "Sedang", fast: "Cepat",
       bfs: "BFS (melebar)", dfs: "DFS (mendalam)", greedy: "Greedy Best-First", astar: "A* (A-star)",
       explored: "Node dijelajahi", pathLen: "Panjang jalur", found: "Jalur ditemukan", notfound: "Tidak ada jalur",
       hint: "Klik sel untuk menamb/menghapus dinding. Hijau = start, merah = tujuan.",
@@ -51,7 +58,8 @@ export default function SearchPathDemo() {
       explain: "Semua pencarian membangun 'frontier' (daftar node yang akan dibuka). Bedanya cara memilih node berikutnya: BFS=antrian (FIFO), DFS=tumpukan (LIFO), Greedy=heuristik h(n), A*=g(n)+h(n).",
     },
     en: {
-      algo: "Algorithm", run: "▶ Run", reset: "↺ Reset walls", clear: "Clear",
+      algo: "Algorithm", run: "▶ Run", pause: "⏸ Pause", step: "⏭ Step", reset: "↺ Reset walls", clear: "Clear",
+      speed: "Speed", slow: "Slow", normal: "Normal", fast: "Fast",
       bfs: "BFS (breadth)", dfs: "DFS (depth)", greedy: "Greedy Best-First", astar: "A* (A-star)",
       explored: "Nodes explored", pathLen: "Path length", found: "Path found", notfound: "No path",
       hint: "Click a cell to add/remove a wall. Green = start, red = goal.",
@@ -152,33 +160,71 @@ export default function SearchPathDemo() {
   // redraw static grid when walls change (and not running)
   useEffect(() => { if (!running) draw(null, null, null); }, [walls, running, draw]);
 
-  const run = useCallback(() => {
-    if (running) return;
-    const { exploredOrder, path, found } = search(walls, algo);
-    setRunning(true);
-    setStats({ explored: exploredOrder.length, pathLen: found ? path.length : 0, found });
-    const exploredSet = new Set();
-    let i = 0;
-    const pathSet = new Set();
-    const tick = () => {
-      // reveal a few explored nodes per frame for a smooth animation
-      for (let n = 0; n < 6 && i < exploredOrder.length; n++, i++) {
-        exploredSet.add(key(...exploredOrder[i]));
-      }
-      if (i >= exploredOrder.length) {
-        // then draw the path
-        path.forEach(([px, py]) => pathSet.add(key(px, py)));
-        draw(exploredSet, null, pathSet);
-        setRunning(false);
-        return;
-      }
-      draw(exploredSet, null, null);
-      rafRef.current = requestAnimationFrame(tick);
-    };
-    tick();
-  }, [running, search, walls, algo, draw]);
+  // ensure a plan exists (compute the search once); reset playback if stale
+  const ensurePlan = useCallback(() => {
+    if (planRef.current) return planRef.current;
+    const p = search(walls, algo);
+    planRef.current = p;
+    idxRef.current = 0;
+    exploredSetRef.current = new Set();
+    return p;
+  }, [search, walls, algo]);
 
-  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
+  // render the current playback position (idxRef). One explored node per step so
+  // it's observable. When all explored, draw the final path.
+  const renderStep = useCallback(() => {
+    const plan = ensurePlan();
+    const { exploredOrder, path, found } = plan;
+    const i = idxRef.current;
+    if (i < exploredOrder.length) {
+      exploredSetRef.current.add(key(...exploredOrder[i]));
+      draw(exploredSetRef.current, null, null);
+      setStats({ explored: i + 1, pathLen: 0, found: null });
+      return false; // not done
+    }
+    // finished exploring -> draw path
+    const pathSet = new Set();
+    path.forEach(([px, py]) => pathSet.add(key(px, py)));
+    draw(exploredSetRef.current, null, found ? pathSet : null);
+    setStats({ explored: exploredOrder.length, pathLen: found ? path.length : 0, found });
+    return true; // done
+  }, [ensurePlan, draw]);
+
+  const delay = { slow: 110, normal: 45, fast: 12 }[speed];
+
+  const play = useCallback(() => {
+    ensurePlan();
+    setRunning(true);
+    const advance = () => {
+      const done = renderStep();
+      if (done) { setRunning(false); return; }
+      idxRef.current += 1;
+      timerRef.current = setTimeout(advance, delay);
+    };
+    advance();
+  }, [ensurePlan, renderStep, delay]);
+
+  const pause = useCallback(() => { clearTimeout(timerRef.current); setRunning(false); }, []);
+
+  const stepOnce = useCallback(() => {
+    if (running) return;
+    const done = renderStep();
+    if (!done) idxRef.current += 1;
+  }, [running, renderStep]);
+
+  const resetRun = useCallback(() => {
+    clearTimeout(timerRef.current);
+    setRunning(false);
+    planRef.current = null;
+    idxRef.current = 0;
+    exploredSetRef.current = new Set();
+    setStats({ explored: 0, pathLen: 0, found: null });
+    draw(null, null, null);
+  }, [draw]);
+
+  // recompute plan when algo or walls change
+  useEffect(() => { resetRun(); }, [algo, walls, resetRun]);
+  useEffect(() => () => clearTimeout(timerRef.current), []);
 
   const onClick = (e) => {
     if (running) return;
@@ -218,10 +264,24 @@ export default function SearchPathDemo() {
       />
       <p className="mt-2 text-xs text-slate-400">{L.hint}</p>
 
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button onClick={run} disabled={running} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">{L.run}</button>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {!running ? (
+          <button onClick={play} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">{L.run}</button>
+        ) : (
+          <button onClick={pause} className="rounded-lg border border-amber-400 px-4 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-50">{L.pause}</button>
+        )}
+        <button onClick={stepOnce} disabled={running} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">{L.step}</button>
+        <button onClick={resetRun} disabled={running} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">↺</button>
         <button onClick={() => setWalls(makeGrid())} disabled={running} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">{L.reset}</button>
         <button onClick={() => setWalls(new Set())} disabled={running} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">{L.clear}</button>
+        <label className="ml-auto flex items-center gap-2 text-xs font-semibold text-slate-500">
+          {L.speed}:
+          <select value={speed} onChange={(e) => setSpeed(e.target.value)} className="rounded-md border border-slate-300 px-2 py-1 text-sm">
+            <option value="slow">{L.slow}</option>
+            <option value="normal">{L.normal}</option>
+            <option value="fast">{L.fast}</option>
+          </select>
+        </label>
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-2 text-center">
