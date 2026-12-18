@@ -46,8 +46,11 @@ import LdaDemo from "./demos/LdaDemo";
 import SvmDemo from "./demos/SvmDemo";
 import DbscanDemo from "./demos/DbscanDemo";
 
+import SearchPathDemo from "./demos/SearchPathDemo";
+
 export const demoComponents = {
   dimensions: DimensionsDemo,
+  "search-pathfinding": SearchPathDemo,
   "supervised-knn": KnnDemo,
   "unsupervised-kmeans": KMeansDemo,
   regression: RegressionDemo,
